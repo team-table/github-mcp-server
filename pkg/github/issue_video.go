@@ -3,6 +3,7 @@ package github
 import (
 	"bytes"
 	"context"
+	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -19,12 +20,23 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 )
 
-const maxIssueVideoBytes = 100_000_000
+const (
+	maxIssueVideoBytes       = 100_000_000
+	maxInlineIssueVideoBytes = 1_000_000
+	inlineIssueVideoPrefix   = "data:video/mp4;base64,"
+)
 
 var issueVideoAssetURL = regexp.MustCompile(`^https://github\.com/user-attachments/assets/[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$`)
 
 func uploadIssueVideo(ctx context.Context, client *gogithub.Client, owner, repo, sourceURL string) (string, error) {
-	source, err := issueVideoSource(sourceURL, time.Now())
+	var source *url.URL
+	var inlineVideo []byte
+	var err error
+	if strings.HasPrefix(sourceURL, "data:") {
+		inlineVideo, err = decodeInlineIssueVideo(sourceURL)
+	} else {
+		source, err = issueVideoSource(sourceURL, time.Now())
+	}
 	if err != nil {
 		return "", err
 	}
@@ -39,6 +51,9 @@ func uploadIssueVideo(ctx context.Context, client *gogithub.Client, owner, repo,
 	}
 	if permissions := target.GetPermissions(); permissions != nil && permissions.Push != nil && !*permissions.Push {
 		return "", errors.New("attaching videos requires repository write access")
+	}
+	if inlineVideo != nil {
+		return postIssueVideo(ctx, client, target.GetID(), "attachment.mp4", bytes.NewReader(inlineVideo), int64(len(inlineVideo)))
 	}
 
 	// Use an unauthenticated client for the signed download. Neither transfer follows redirects.
@@ -65,6 +80,27 @@ func uploadIssueVideo(ctx context.Context, client *gogithub.Client, owner, repo,
 	}
 	video := io.MultiReader(bytes.NewReader(header[:]), download.Body)
 	return postIssueVideo(ctx, client, target.GetID(), path.Base(source.Path), video, download.ContentLength)
+}
+
+func decodeInlineIssueVideo(source string) ([]byte, error) {
+	encoded, ok := strings.CutPrefix(source, inlineIssueVideoPrefix)
+	if !ok {
+		return nil, errors.New("inline videos require a data:video/mp4;base64 URL")
+	}
+	if len(encoded) > base64.StdEncoding.EncodedLen(maxInlineIssueVideoBytes) {
+		return nil, errors.New("inline MP4s are limited to 1 MB")
+	}
+	video, err := base64.StdEncoding.Strict().DecodeString(encoded)
+	if err != nil {
+		return nil, errors.New("inline video has invalid base64 data")
+	}
+	if len(video) > maxInlineIssueVideoBytes {
+		return nil, errors.New("inline MP4s are limited to 1 MB")
+	}
+	if len(video) < 12 || string(video[4:8]) != "ftyp" {
+		return nil, errors.New("inline video did not contain an MP4 file")
+	}
+	return video, nil
 }
 
 func issueVideoSource(rawURL string, now time.Time) (*url.URL, error) {

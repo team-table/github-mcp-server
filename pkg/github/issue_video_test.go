@@ -2,6 +2,8 @@ package github
 
 import (
 	"bytes"
+	"encoding/base64"
+	"fmt"
 	"io"
 	"net/http"
 	"strings"
@@ -9,10 +11,61 @@ import (
 	"time"
 
 	"github.com/github/github-mcp-server/v2/pkg/http/transport"
+	"github.com/github/github-mcp-server/v2/pkg/translations"
 	gogithub "github.com/google/go-github/v92/github"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
+
+func TestInlineIssueVideoComment(t *testing.T) {
+	t.Parallel()
+	const asset = "https://github.com/user-attachments/assets/12345678-1234-4321-8765-123456789abc"
+	const permalink = "https://github.com/owner/repo/issues/42#issuecomment-456"
+	video := []byte("\x00\x00\x00\x18ftypmp42example")
+	httpClient, mock := NewMockHTTPClient()
+	mock.OnRequest(http.MethodGet, "/repos/owner/repo", func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusOK)
+		_, _ = io.WriteString(w, `{"id":63,"permissions":{"push":true}}`)
+	})
+	mock.OnRequest(http.MethodPost, "/user-attachments/assets", func(w http.ResponseWriter, r *http.Request) {
+		payload, err := io.ReadAll(r.Body)
+		require.NoError(t, err)
+		assert.Equal(t, video, payload)
+		assert.Equal(t, "attachment.mp4", r.URL.Query().Get("name"))
+		w.WriteHeader(http.StatusCreated)
+		_, _ = fmt.Fprintf(w, `{"url":%q}`, asset)
+	})
+	mock.OnRequest(http.MethodPost, "/repos/owner/repo/issues/42/comments", func(w http.ResponseWriter, r *http.Request) {
+		payload, err := io.ReadAll(r.Body)
+		require.NoError(t, err)
+		assert.JSONEq(t, fmt.Sprintf(`{"body":%q}`, "Review clip\n\n"+asset), string(payload))
+		w.WriteHeader(http.StatusCreated)
+		_, _ = fmt.Fprintf(w, `{"id":456,"html_url":%q}`, permalink)
+	})
+	deps := BaseDeps{Client: mustNewGHClient(t, httpClient)}
+	tool := AddIssueComment(translations.NullTranslationHelper)
+	request := createMCPRequest(map[string]any{
+		"owner": "owner", "repo": "repo", "issue_number": float64(42), "body": "Review clip",
+		"video_source_url": inlineIssueVideoPrefix + base64.StdEncoding.EncodeToString(video),
+	})
+	result, err := tool.Handler(deps)(ContextWithDeps(t.Context(), deps), &request)
+	require.NoError(t, err)
+	require.False(t, result.IsError, "%v", result.Content)
+	assert.Contains(t, getTextResult(t, result).Text, permalink)
+}
+
+func TestDecodeInlineIssueVideo(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct{ source, errorText string }{
+		{"data:image/png;base64,AAAA", "require a data:video/mp4;base64 URL"},
+		{inlineIssueVideoPrefix + "@@@", "invalid base64"},
+		{inlineIssueVideoPrefix + "AAAA", "did not contain an MP4 file"},
+		{inlineIssueVideoPrefix + strings.Repeat("A", base64.StdEncoding.EncodedLen(maxInlineIssueVideoBytes)+4), "limited to 1 MB"},
+	} {
+		_, err := decodeInlineIssueVideo(tc.source)
+		require.ErrorContains(t, err, tc.errorText)
+	}
+}
 
 func TestIssueVideoSource(t *testing.T) {
 	t.Parallel()

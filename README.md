@@ -1016,7 +1016,7 @@ For negotiated supported protocol versions `2026-07-28` or newer, the consolidat
 
 <summary><picture><source media="(prefers-color-scheme: dark)" srcset="pkg/octicons/icons/issue-opened-dark.png"><source media="(prefers-color-scheme: light)" srcset="pkg/octicons/icons/issue-opened-light.png"><img src="pkg/octicons/icons/issue-opened-light.png" width="20" height="20" alt="issue-opened"></picture> Issues</summary>
 
-- **add_issue_comment** - Add a comment to an issue or pull request, with an optional native inline video on GitHub.com. Pass an HTTPS Google Cloud Storage V4 signed GET URL for a private `.mp4` object as `video_source_url`. Use a path-style `storage.googleapis.com` URL with a lifetime of at most one hour. The file can be up to 100 MB, subject to GitHub's limits. The caller needs repository write access and a GitHub credential accepted by the upload endpoint.
+- **add_issue_comment** - Add a comment to an issue or pull request, with an optional native inline video on GitHub.com. Pass a `data:video/mp4;base64,...` URL as `video_source_url` for files up to 1 MB. For files up to 100 MB, use a V4 signed HTTPS GET URL for a private `.mp4` object on `storage.googleapis.com` with a lifetime of at most one hour. GitHub's repository limits apply. The caller needs write access and a GitHub credential accepted by the upload endpoint.
   - **OAuth Challenge Scopes**: `repo`
   - `body`: Comment content. Required unless reaction is provided. (string, optional)
   - `comment_id`: The numeric ID of the issue or pull request comment to react to. Use this for reactions to comments; omit it to react to the issue or pull request itself. Cannot be combined with body. (integer, optional)
