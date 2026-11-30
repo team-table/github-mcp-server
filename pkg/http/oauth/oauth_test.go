@@ -447,6 +447,7 @@ func TestHandleProtectedResource(t *testing.T) {
 				"project",
 				"gist",
 				"notifications",
+				"workflow",
 			},
 			validateResponse: func(t *testing.T, body map[string]any) {
 				t.Helper()
