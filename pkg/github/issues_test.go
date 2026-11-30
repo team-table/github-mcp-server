@@ -6234,6 +6234,7 @@ func TestAddIssueCommentSchema(t *testing.T) {
 	assert.Contains(t, schema.Properties, "comment_id")
 	assert.Contains(t, schema.Properties, "body")
 	assert.Contains(t, schema.Properties, "reaction")
+	assert.Contains(t, schema.Properties, "video_source_url")
 	assert.ElementsMatch(t, schema.Required, []string{"owner", "repo", "issue_number"})
 	assert.Empty(t, schema.AnyOf)
 	assert.Empty(t, schema.OneOf)
@@ -6343,6 +6344,29 @@ func TestAddIssueCommentHandler(t *testing.T) {
 		expectedToolErrMsg string
 		unexpectedCall     *atomic.Bool
 	}{
+		{
+			name: "video requires a signed staging URL",
+			requestArgs: map[string]any{
+				"owner":            "owner",
+				"repo":             "repo",
+				"issue_number":     float64(42),
+				"video_source_url": "https://example.com/demo.mp4",
+			},
+			expectToolError:    true,
+			expectedToolErrMsg: "use a V4 signed HTTPS video URL",
+		},
+		{
+			name: "video cannot be combined with a reaction",
+			requestArgs: map[string]any{
+				"owner":            "owner",
+				"repo":             "repo",
+				"issue_number":     float64(42),
+				"video_source_url": "https://storage.googleapis.com/test-bucket/demo.mp4",
+				"reaction":         "heart",
+			},
+			expectToolError:    true,
+			expectedToolErrMsg: "video_source_url cannot be combined with comment_id or reaction",
+		},
 		{
 			name: "successful comment on issue",
 			mockedClient: MockHTTPClientWithHandlers(map[string]http.HandlerFunc{

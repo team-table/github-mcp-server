@@ -1402,7 +1402,7 @@ func AddIssueComment(t translations.TranslationHelperFunc) inventory.ServerTool 
 		ToolsetMetadataIssues,
 		mcp.Tool{
 			Name:        "add_issue_comment",
-			Description: t("TOOL_ADD_ISSUE_COMMENT_DESCRIPTION", "Add a comment and/or reaction to a specific issue or issue comment in a GitHub repository. Use this tool with pull requests as well (in this case pass pull request number as issue_number), but only if user is not asking specifically to add or react to review comments. At least one of body or reaction is required."),
+			Description: t("TOOL_ADD_ISSUE_COMMENT_DESCRIPTION", "Add a comment and/or reaction to an issue or pull request conversation. Optionally upload an MP4 as a native inline video in a new comment. Supply at least one of body, reaction, or video_source_url."),
 			Annotations: &mcp.ToolAnnotations{
 				Title:        t("TOOL_ADD_ISSUE_COMMENT_USER_TITLE", "Add comment to issue or pull request"),
 				ReadOnlyHint: false,
@@ -1429,12 +1429,17 @@ func AddIssueComment(t translations.TranslationHelperFunc) inventory.ServerTool 
 					},
 					"body": {
 						Type:        "string",
-						Description: "Comment content. Required unless reaction is provided.",
+						Description: "Comment content. Required unless reaction or video_source_url is provided.",
+						MinLength:   new(1),
+					},
+					"video_source_url": {
+						Type:        "string",
+						Description: "Short-lived Google Cloud Storage V4 signed GET URL on storage.googleapis.com for an MP4 up to 100 MB. Uploads the video to GitHub and appends it to a new comment. Requires repository write access. Cannot be combined with reaction or comment_id.",
 						MinLength:   new(1),
 					},
 					"reaction": {
 						Type:        "string",
-						Description: "Emoji reaction to add. Required unless body is provided.",
+						Description: "Emoji reaction to add. Required unless body or video_source_url is provided.",
 						Enum:        []any{"+1", "-1", "laugh", "confused", "heart", "hooray", "rocket", "eyes"},
 					},
 				},
@@ -1456,7 +1461,7 @@ func AddIssueComment(t translations.TranslationHelperFunc) inventory.ServerTool 
 					return utils.NewToolResultError("comment_id must be greater than 0"), nil, nil
 				}
 			}
-			hasBody, hasReaction := input.Body != nil, input.Reaction != nil
+			hasBody, hasReaction, hasVideo := input.Body != nil, input.Reaction != nil, input.VideoSourceURL != nil
 			var body, reactionContent string
 			if hasBody {
 				body = *input.Body
@@ -1464,13 +1469,16 @@ func AddIssueComment(t translations.TranslationHelperFunc) inventory.ServerTool 
 			if hasReaction {
 				reactionContent = *input.Reaction
 			}
+			if hasVideo && (hasCommentID || hasReaction) {
+				return utils.NewToolResultError("video_source_url cannot be combined with comment_id or reaction"), nil, nil
+			}
 			if hasCommentID && hasBody {
 				return utils.NewToolResultError("comment_id cannot be combined with body"), nil, nil
 			}
 			if hasCommentID && !hasReaction {
 				return utils.NewToolResultError("comment_id can only be provided when reaction is provided"), nil, nil
 			}
-			if !hasBody && !hasReaction {
+			if !hasBody && !hasReaction && !hasVideo {
 				return utils.NewToolResultError("at least one of body or reaction is required"), nil, nil
 			}
 			if hasBody && body == "" {
@@ -1486,6 +1494,19 @@ func AddIssueComment(t translations.TranslationHelperFunc) inventory.ServerTool 
 			client, err := deps.GetClient(ctx)
 			if err != nil {
 				return utils.NewToolResultErrorFromErr("failed to get GitHub client", err), nil, nil
+			}
+			var assetURL string
+			if hasVideo {
+				assetURL, err = uploadIssueVideo(ctx, client, owner, repo, *input.VideoSourceURL)
+				if err != nil {
+					return utils.NewToolResultErrorFromErr("failed to attach video", err), nil, nil
+				}
+				if strings.TrimSpace(body) != "" {
+					body += "\n\n"
+				} else {
+					body = ""
+				}
+				body += assetURL
 			}
 
 			var reactionResponse *MinimalResponse
@@ -1530,22 +1551,22 @@ func AddIssueComment(t translations.TranslationHelperFunc) inventory.ServerTool 
 			}
 
 			var commentResponse *MinimalResponse
-			if hasBody {
+			if hasBody || hasVideo {
 				comment := github.IssueCommentRequest{
 					Body: body,
 				}
 				createdComment, resp, err := client.Issues.CreateComment(ctx, owner, repo, issueNumber, comment)
 				if err != nil {
-					return ghErrors.NewGitHubAPIErrorResponse(ctx, "failed to create comment", resp, err), nil, nil
+					return issueVideoCommentError(ghErrors.NewGitHubAPIErrorResponse(ctx, "failed to create comment", resp, err), assetURL), nil, nil
 				}
 				defer func() { _ = resp.Body.Close() }()
 
 				if resp.StatusCode != http.StatusCreated {
 					bodyBytes, err := io.ReadAll(resp.Body)
 					if err != nil {
-						return utils.NewToolResultErrorFromErr("failed to read response body", err), nil, nil
+						return issueVideoCommentError(utils.NewToolResultErrorFromErr("failed to read response body", err), assetURL), nil, nil
 					}
-					return ghErrors.NewGitHubAPIStatusErrorResponse(ctx, "failed to create comment", resp, bodyBytes), nil, nil
+					return issueVideoCommentError(ghErrors.NewGitHubAPIStatusErrorResponse(ctx, "failed to create comment", resp, bodyBytes), assetURL), nil, nil
 				}
 
 				commentResponse = &MinimalResponse{
