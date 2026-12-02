@@ -4,11 +4,11 @@
     "readOnlyHint": false,
     "title": "Add comment to issue or pull request"
   },
-  "description": "Add a comment and/or reaction to a specific issue or issue comment in a GitHub repository. Use this tool with pull requests as well (in this case pass pull request number as issue_number), but only if user is not asking specifically to add or react to review comments. At least one of body or reaction is required.",
+  "description": "Add a comment and/or reaction to an issue or pull request conversation. Optionally upload an MP4 as a native inline video in a new comment. Supply at least one of body, reaction, or video_source_url.",
   "inputSchema": {
     "properties": {
       "body": {
-        "description": "Comment content. Required unless reaction is provided.",
+        "description": "Comment content. Required unless reaction or video_source_url is provided.",
         "minLength": 1,
         "type": "string"
       },
@@ -26,7 +26,7 @@
         "type": "string"
       },
       "reaction": {
-        "description": "Emoji reaction to add. Required unless body is provided.",
+        "description": "Emoji reaction to add. Required unless body or video_source_url is provided.",
         "enum": [
           "+1",
           "-1",
@@ -41,6 +41,11 @@
       },
       "repo": {
         "description": "Repository name",
+        "type": "string"
+      },
+      "video_source_url": {
+        "description": "MP4 source. Pass a data:video/mp4;base64 URL for files up to 3.75 MB or a short-lived Google Cloud Storage V4 signed GET URL on storage.googleapis.com for files up to 100 MB. Uploads the video to GitHub and appends it to a new comment. Requires repository write access. Cannot be combined with reaction or comment_id.",
+        "minLength": 1,
         "type": "string"
       }
     },

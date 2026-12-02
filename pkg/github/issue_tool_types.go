@@ -60,12 +60,13 @@ func issueTypeOutputs(types []*github.IssueType) []*IssueTypeOutput {
 }
 
 type AddIssueCommentInput struct {
-	Owner       string  `json:"owner"`
-	Repo        string  `json:"repo"`
-	IssueNumber int     `json:"issue_number"`
-	CommentID   *int64  `json:"comment_id,omitempty"`
-	Body        *string `json:"body,omitempty"`
-	Reaction    *string `json:"reaction,omitempty"`
+	Owner          string  `json:"owner"`
+	Repo           string  `json:"repo"`
+	IssueNumber    int     `json:"issue_number"`
+	CommentID      *int64  `json:"comment_id,omitempty"`
+	Body           *string `json:"body,omitempty"`
+	Reaction       *string `json:"reaction,omitempty"`
+	VideoSourceURL *string `json:"video_source_url,omitempty"`
 }
 
 type UpdateIssueCommentInput struct {
