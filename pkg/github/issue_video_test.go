@@ -56,11 +56,17 @@ func TestInlineIssueVideoComment(t *testing.T) {
 
 func TestDecodeInlineIssueVideo(t *testing.T) {
 	t.Parallel()
+	video := make([]byte, maxInlineIssueVideoBytes)
+	copy(video, "\x00\x00\x00\x18ftypmp42")
+	decoded, err := decodeInlineIssueVideo(inlineIssueVideoPrefix + base64.StdEncoding.EncodeToString(video))
+	require.NoError(t, err)
+	require.True(t, bytes.Equal(video, decoded))
+
 	for _, tc := range []struct{ source, errorText string }{
 		{"data:image/png;base64,AAAA", "require a data:video/mp4;base64 URL"},
 		{inlineIssueVideoPrefix + "@@@", "invalid base64"},
 		{inlineIssueVideoPrefix + "AAAA", "did not contain an MP4 file"},
-		{inlineIssueVideoPrefix + strings.Repeat("A", base64.StdEncoding.EncodedLen(maxInlineIssueVideoBytes)+4), "limited to 1 MB"},
+		{inlineIssueVideoPrefix + strings.Repeat("A", base64.StdEncoding.EncodedLen(maxInlineIssueVideoBytes)+4), "limited to 3.75 MB"},
 	} {
 		_, err := decodeInlineIssueVideo(tc.source)
 		require.ErrorContains(t, err, tc.errorText)

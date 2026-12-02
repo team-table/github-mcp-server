@@ -21,8 +21,9 @@ import (
 )
 
 const (
-	maxIssueVideoBytes       = 100_000_000
-	maxInlineIssueVideoBytes = 1_000_000
+	maxIssueVideoBytes = 100_000_000
+	// Base64 adds one third. 3.75 MB leaves about 240 KB for JSON and comment text under the 5 MiB HTTP limit.
+	maxInlineIssueVideoBytes = 3_750_000
 	inlineIssueVideoPrefix   = "data:video/mp4;base64,"
 )
 
@@ -88,14 +89,14 @@ func decodeInlineIssueVideo(source string) ([]byte, error) {
 		return nil, errors.New("inline videos require a data:video/mp4;base64 URL")
 	}
 	if len(encoded) > base64.StdEncoding.EncodedLen(maxInlineIssueVideoBytes) {
-		return nil, errors.New("inline MP4s are limited to 1 MB")
+		return nil, errors.New("inline MP4s are limited to 3.75 MB")
 	}
 	video, err := base64.StdEncoding.Strict().DecodeString(encoded)
 	if err != nil {
 		return nil, errors.New("inline video has invalid base64 data")
 	}
 	if len(video) > maxInlineIssueVideoBytes {
-		return nil, errors.New("inline MP4s are limited to 1 MB")
+		return nil, errors.New("inline MP4s are limited to 3.75 MB")
 	}
 	if len(video) < 12 || string(video[4:8]) != "ftyp" {
 		return nil, errors.New("inline video did not contain an MP4 file")

@@ -1434,7 +1434,7 @@ func AddIssueComment(t translations.TranslationHelperFunc) inventory.ServerTool 
 					},
 					"video_source_url": {
 						Type:        "string",
-						Description: "MP4 source. Pass a data:video/mp4;base64 URL for files up to 1 MB or a short-lived Google Cloud Storage V4 signed GET URL on storage.googleapis.com for files up to 100 MB. Uploads the video to GitHub and appends it to a new comment. Requires repository write access. Cannot be combined with reaction or comment_id.",
+						Description: "MP4 source. Pass a data:video/mp4;base64 URL for files up to 3.75 MB or a short-lived Google Cloud Storage V4 signed GET URL on storage.googleapis.com for files up to 100 MB. Uploads the video to GitHub and appends it to a new comment. Requires repository write access. Cannot be combined with reaction or comment_id.",
 						MinLength:   new(1),
 					},
 					"reaction": {
